@@ -23,7 +23,7 @@ describe('D1 Dynamic Product Ordering Validation', () => {
     }
   });
 
-  it('catalog lookup finds D1 product before static products', () => {
+  it('uses the D1 catalog only and has no built-in demo products', () => {
     const d1CustomProduct: StorefrontProduct = {
       id: 'd1-custom-clock',
       isPublished: true,
@@ -42,7 +42,7 @@ describe('D1 Dynamic Product Ordering Validation', () => {
     };
 
     const dbProducts = [d1CustomProduct];
-    const activeCatalog = dbProducts.length > 0 ? dbProducts : PRODUCTS;
+    const activeCatalog = dbProducts;
 
     const matchedProduct = activeCatalog.find(p => p.id === 'd1-custom-clock');
     expect(matchedProduct).toBeDefined();
@@ -56,5 +56,7 @@ describe('D1 Dynamic Product Ordering Validation', () => {
     // Unknown product check returns undefined
     const unknownProduct = activeCatalog.find(p => p.id === 'non-existent-clock');
     expect(unknownProduct).toBeUndefined();
+    expect(PRODUCTS).toEqual([]);
+    expect(PRODUCTS.find(p => p.id === 'royal-sunburst-3d')).toBeUndefined();
   });
 });

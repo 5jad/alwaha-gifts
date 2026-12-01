@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import {
   formatIQD,
-  PRODUCTS,
   STORE_CONFIG,
   StorefrontProduct,
   calculateOrderPrice,
@@ -114,8 +113,10 @@ function getPromiseIcon(iconName: string) {
 }
 
 export default function App() {
-  const [catalog, setCatalog] = useState<StorefrontProduct[]>(PRODUCTS);
-  const [selectedProductId, setSelectedProductId] = useState<string>(PRODUCTS[0].id);
+  const [catalog, setCatalog] = useState<StorefrontProduct[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsLoadFailed, setProductsLoadFailed] = useState(false);
   const [hasSelectedClock, setHasSelectedClock] = useState(false);
   const [promiseList, setPromiseList] = useState<PromiseItem[]>(DEFAULT_PROMISES);
   const [turnstileToken, setTurnstileToken] = useState<string>("");
@@ -182,27 +183,31 @@ export default function App() {
     }, 2500);
   };
 
-  // Fetch dynamic products and promise strip from D1 / API
+  // Fetch the catalog from D1; never fall back to local demo products.
   useEffect(() => {
     fetch('/api/products')
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('تعذر تحميل المنتجات');
+        return r.json();
+      })
       .then((data: any) => {
-        if (data.success && Array.isArray(data.products) && data.products.length > 0) {
-          setCatalog(data.products);
-          // If current selection is not in new catalog, set to first
-          if (!data.products.some((p: StorefrontProduct) => p.id === selectedProductId)) {
-            setSelectedProductId(data.products[0].id);
-          }
-        }
-        if (data.success && Array.isArray(data.promiseStrip) && data.promiseStrip.length > 0) {
+        if (!data.success || !Array.isArray(data.products)) throw new Error('استجابة المنتجات غير صالحة');
+        setCatalog(data.products);
+        setSelectedProductId(data.products[0]?.id ?? "");
+        if (Array.isArray(data.promiseStrip) && data.promiseStrip.length > 0) {
           setPromiseList(data.promiseStrip);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setCatalog([]);
+        setSelectedProductId("");
+        setProductsLoadFailed(true);
+      })
+      .finally(() => setProductsLoading(false));
   }, []);
 
   const product = catalog.find((item) => item.id === selectedProductId) ?? catalog[0];
-  const selectedModel = product.models.find((model) => model.id === form.modelId) ?? product.models[0];
+  const selectedModel = product?.models.find((model) => model.id === form.modelId) ?? product?.models[0];
   const maxStock = Math.max(1, selectedModel?.stock ?? 20);
   const storeName = STORE_CONFIG.storeName;
 
@@ -259,7 +264,7 @@ export default function App() {
         color: firstModel.colors[0] || "",
       }));
     }
-  }, [product.id]);
+  }, [product?.id]);
 
   // ViewContent tracking
   useEffect(() => {
@@ -272,7 +277,7 @@ export default function App() {
       currency: metaConfig.currency || "USD",
     });
     viewedProducts.current.add(product.id);
-  }, [product.id, product.productName, product.priceIQD, metaConfig]);
+  }, [product?.id, product?.productName, product?.priceIQD, metaConfig]);
 
   function update(key: keyof OrderForm, value: string | number) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -287,7 +292,7 @@ export default function App() {
   }
 
   function handleFormFocus() {
-    if (!hasFiredInitiateCheckout.current) {
+    if (product && !hasFiredInitiateCheckout.current) {
       hasFiredInitiateCheckout.current = true;
       const currentPricing = calculateOrderPrice(product, form.quantity, catalog);
       const val = computeClientMetaValue(currentPricing.totalPriceIQD);
@@ -404,8 +409,29 @@ export default function App() {
     }
   }
 
-  const pricing = calculateOrderPrice(product, form.quantity, catalog);
-  const currentProductIdx = catalog.findIndex((p) => p.id === product.id) + 1;
+  const pricing = product
+    ? calculateOrderPrice(product, form.quantity, catalog)
+    : { unitPriceIQD: 0, totalPriceIQD: 0 };
+  const currentProductIdx = product ? catalog.findIndex((p) => p.id === product.id) + 1 : 0;
+
+  if (!product) {
+    return (
+      <main className="store-page">
+        <StoreHeader storeName={STORE_CONFIG.storeName} hasSelection={false} onLogoClick={handleSecretLogoClick} />
+        <section className="section-heading" style={{ padding: "5rem 1.5rem", textAlign: "center" }}>
+          <p className="eyebrow">{STORE_CONFIG.storeName}</p>
+          <h1>{productsLoading ? "جارٍ تحميل المنتجات…" : "لا توجد منتجات منشورة حالياً"}</h1>
+          <p>
+            {productsLoading
+              ? "لحظات ونجهّز لك المنتجات المتوفرة."
+              : productsLoadFailed
+                ? "تعذر الاتصال بكتالوج المتجر. يرجى المحاولة لاحقاً."
+                : "ستظهر المنتجات هنا عند إضافتها من لوحة الإدارة."}
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="store-page">

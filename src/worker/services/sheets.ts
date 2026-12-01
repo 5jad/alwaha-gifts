@@ -1,5 +1,4 @@
 import { D1OrderRecord, Env } from '../types';
-import { PRODUCT, PRODUCTS } from '../../config/products';
 import { formatBaghdadDateTime } from './telegram';
 
 /**
@@ -16,9 +15,8 @@ export async function sendSheetsOrder(
     return { success: false, error: 'SHEETS_WEBHOOK_URL missing' };
   }
 
-  const targetProduct = PRODUCTS.find(p => p.id === order.product_id) || PRODUCT;
-  const productName = resolvedProductName || targetProduct.productName;
-  const model = resolvedModelName || targetProduct.models.find(m => m.id === order.model_id)?.name || order.model_id;
+  const productName = resolvedProductName || order.product_id;
+  const model = resolvedModelName || order.model_id;
   const color = order.color_id;
   const { date, time } = formatBaghdadDateTime(new Date(order.created_at * 1000));
 

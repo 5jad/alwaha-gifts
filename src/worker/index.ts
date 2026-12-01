@@ -9,7 +9,7 @@ import { sendTelegramOrder } from './services/telegram';
 import { sendSheetsOrder } from './services/sheets';
 import { sendMetaCapiOrder, sendMetaCapiGenericEvent, extractMetaCookies, computeMetaValueAndCurrency } from './services/meta-capi';
 import { signAdminToken, verifyAdminToken } from './services/admin-auth';
-import { PRODUCT, PRODUCTS, StorefrontProduct, STORE_CONFIG } from '../config/products';
+import { StorefrontProduct, STORE_CONFIG } from '../config/products';
 import { OrderResponse, OrderSuccessResponse } from '../shared/types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -65,7 +65,7 @@ app.use('/api/admin/*', bodyLimit({
 app.get('/api/health', (c) => {
   return c.json({
     status: 'ok',
-    store: c.env.STORE_NAME_AR || PRODUCT.productName,
+    store: c.env.STORE_NAME_AR || STORE_CONFIG.storeName,
     time: new Date().toISOString()
   });
 });
@@ -147,8 +147,9 @@ app.post('/api/order', async (c) => {
   const existingOrder = await repo.findByIdempotencyKey(idempotencyKey);
   if (existingOrder) {
     console.log(`[Order] Idempotent replay for key: ${idempotencyKey}, returning existing order: ${existingOrder.id}`);
-    const existingProduct = PRODUCTS.find(p => p.id === existingOrder.product_id) || PRODUCT;
-    const model = existingProduct.models.find(m => m.id === existingOrder.model_id)?.name || existingOrder.model_id;
+    const existingProducts = await new ProductRepository(c.env.DB).getAllProducts(false);
+    const existingProduct = existingProducts.find(p => p.id === existingOrder.product_id);
+    const model = existingProduct?.models.find(m => m.id === existingOrder.model_id)?.name || existingOrder.model_id;
     const color = existingOrder.color_id;
 
     const response: OrderResponse = {
@@ -233,8 +234,7 @@ app.post('/api/order', async (c) => {
   // 8. Server-Side Dynamic Catalog Matching & Price Recomputation
   const productRepo = new ProductRepository(c.env.DB);
   const dbProducts = await productRepo.getAllProducts(false);
-  const activeCatalog = dbProducts.length > 0 ? dbProducts : PRODUCTS;
-  const matchedProduct = activeCatalog.find((p) => p.id === data.productId) || PRODUCTS.find((p) => p.id === data.productId);
+  const matchedProduct = dbProducts.find((p) => p.id === data.productId);
   if (!matchedProduct) {
     return c.json({
       success: false,
@@ -798,25 +798,11 @@ app.post('/api/admin/settings', async (c) => {
 // Products Public & Admin Routes (D1 Database)
 // ==========================================
 
-async function ensureProductsSeeded(repo: ProductRepository, settingsRepo: SettingsRepository): Promise<void> {
-  const initialized = await settingsRepo.getSetting('products_seeded_v1');
-  if (!initialized) {
-    const existing = await repo.getAllProducts(false);
-    if (existing.length === 0) {
-      for (const p of PRODUCTS) {
-        await repo.saveProduct(p);
-      }
-    }
-    await settingsRepo.setSetting('products_seeded_v1', 'true');
-  }
-}
-
-// GET /api/products - public, returns D1 products and promise strip (or fallback)
+// GET /api/products - public, returns only published products from D1
 app.get('/api/products', async (c) => {
   try {
     const repo = new ProductRepository(c.env.DB);
     const settingsRepo = new SettingsRepository(c.env.DB);
-    await ensureProductsSeeded(repo, settingsRepo);
 
     const [dbProducts, promiseStripRaw] = await Promise.all([
       repo.getAllProducts(true),
@@ -828,10 +814,9 @@ app.get('/api/products', async (c) => {
         promiseStrip = JSON.parse(promiseStripRaw);
       } catch {}
     }
-    const products = dbProducts.length > 0 ? dbProducts : PRODUCTS;
-    return c.json({ success: true, products, promiseStrip, source: 'd1' });
+    return c.json({ success: true, products: dbProducts, promiseStrip, source: 'd1' });
   } catch {
-    return c.json({ success: true, products: PRODUCTS, source: 'config' });
+    return c.json({ success: false, products: [], error: 'تعذر تحميل المنتجات حالياً.' }, 503);
   }
 });
 
@@ -842,9 +827,6 @@ app.get('/api/products', async (c) => {
 // GET /api/admin/products
 app.get('/api/admin/products', async (c) => {
   const repo = new ProductRepository(c.env.DB);
-  const settingsRepo = new SettingsRepository(c.env.DB);
-  await ensureProductsSeeded(repo, settingsRepo);
-
   const products = await repo.getAllProducts(false);
   return c.json({ success: true, products });
 });

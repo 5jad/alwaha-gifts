@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SettingsRepository, ProductRepository } from '../src/worker/services/db';
-import { PRODUCTS, StorefrontProduct } from '../src/config/products';
+import { StorefrontProduct } from '../src/config/products';
 
 // Mock in-memory SQLite / D1 database for unit tests
 class MockD1Database {
@@ -160,7 +160,22 @@ describe('Admin: ProductRepository', () => {
   });
 
   it('deletes a product by id', async () => {
-    const p = { ...PRODUCTS[0], id: 'temp-clock-to-delete' };
+    const p: StorefrontProduct = {
+      id: 'temp-clock-to-delete',
+      isPublished: true,
+      storeName: 'الواحة للهداية',
+      category: 'ساعة اختبار',
+      productName: 'منتج للاختبار',
+      nameAr: 'منتج للاختبار',
+      tagline: '',
+      description: '',
+      priceIQD: 35000,
+      basePriceIQD: 35000,
+      compareAtPriceIQD: 0,
+      features: [],
+      images: [],
+      models: [],
+    };
     await productRepo.saveProduct(p);
 
     let all = await productRepo.getAllProducts(false);

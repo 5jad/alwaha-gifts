@@ -1,5 +1,4 @@
 import { D1OrderRecord, Env } from '../types';
-import { PRODUCT, PRODUCTS } from '../../config/products';
 
 /**
  * Escapes HTML characters for Telegram HTML parse mode.
@@ -115,9 +114,8 @@ export async function sendTelegramOrder(
     return { success: false, error: 'Telegram credentials missing' };
   }
 
-  const targetProduct = PRODUCTS.find(p => p.id === order.product_id) || PRODUCT;
-  const productName = resolvedProductName || targetProduct.productName;
-  const model = resolvedModelName || targetProduct.models.find(m => m.id === order.model_id)?.name || order.model_id;
+  const productName = resolvedProductName || order.product_id;
+  const model = resolvedModelName || order.model_id;
   const color = order.color_id;
 
   const text = buildTelegramMessage({

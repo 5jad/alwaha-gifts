@@ -30,7 +30,6 @@ import {
 } from "lucide-react";
 import {
   formatIQD,
-  PRODUCTS,
   STORE_CONFIG,
   DEFAULT_PROMISES,
   type StorefrontProduct,
@@ -262,11 +261,11 @@ export default function Admin() {
       const res = await fetch("/api/admin/products", { headers: authHeaders(t) });
       if (res.ok) {
         const d = await res.json() as any;
-        setProducts(d.products || PRODUCTS);
+        setProducts(Array.isArray(d.products) ? d.products : []);
       } else {
-        setProducts(PRODUCTS);
+        setProducts([]);
       }
-    } catch { setProducts(PRODUCTS); }
+    } catch { setProducts([]); }
     finally { setProductsLoaded(true); }
   }
 
@@ -1286,7 +1285,7 @@ export default function Admin() {
                     <input
                       required
                       dir="ltr"
-                      placeholder="royal-sunburst-3d"
+                      placeholder="product-id"
                       value={editProduct.id || ""}
                       onChange={(e) => setEditProduct((p) => ({ ...p, id: e.target.value }))}
                       disabled={isEditMode}
