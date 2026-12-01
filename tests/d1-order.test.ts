@@ -1,8 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { orderSchema } from '../src/worker/validation';
-import { StorefrontProduct, PRODUCTS } from '../src/config/products';
+import { getAvailableStock, StorefrontProduct, PRODUCTS } from '../src/config/products';
 
 describe('D1 Dynamic Product Ordering Validation', () => {
+  it.each([0, -1, 0.5, null, undefined, '', 'unknown'])('treats stock %s as unavailable', (stock) => {
+    expect(getAvailableStock(stock)).toBe(0);
+  });
+
+  it('normalizes positive stock to a non-negative whole-unit quantity', () => {
+    expect(getAvailableStock(3)).toBe(3);
+    expect(getAvailableStock('4')).toBe(4);
+  });
+
   it('orderSchema accepts any non-empty productId and modelId (not restricted to static PRODUCTS)', () => {
     const d1OnlyPayload = {
       name: 'أحمد كريم',

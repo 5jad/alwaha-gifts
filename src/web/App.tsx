@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   formatIQD,
+  getAvailableStock,
   STORE_CONFIG,
   StorefrontProduct,
   calculateOrderPrice,
@@ -208,13 +209,13 @@ export default function App() {
 
   const product = catalog.find((item) => item.id === selectedProductId) ?? catalog[0];
   const selectedModel = product?.models.find((model) => model.id === form.modelId) ?? product?.models[0];
-  const maxStock = Math.max(1, selectedModel?.stock ?? 20);
+  const maxStock = getAvailableStock(selectedModel?.stock);
   const storeName = STORE_CONFIG.storeName;
 
   // Auto-clamp quantity if model stock is lower than current selection
   useEffect(() => {
-    if (form.quantity > maxStock) {
-      setForm((current) => ({ ...current, quantity: maxStock }));
+    if (maxStock > 0 && (form.quantity < 1 || form.quantity > maxStock)) {
+      setForm((current) => ({ ...current, quantity: Math.min(Math.max(1, current.quantity), maxStock) }));
     }
   }, [maxStock, form.quantity]);
 
@@ -257,7 +258,7 @@ export default function App() {
   // Set default model and color when product changes
   useEffect(() => {
     if (product && product.models.length > 0) {
-      const firstModel = product.models[0];
+      const firstModel = product.models.find((model) => getAvailableStock(model.stock) > 0) ?? product.models[0];
       setForm((current) => ({
         ...current,
         modelId: firstModel.id,
@@ -314,6 +315,10 @@ export default function App() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending || !product) return;
+    if (maxStock <= 0) {
+      setResult({ type: "error", message: "نفدت الكمية لهذا الموديل، لا يمكن إتمام الطلب حالياً." });
+      return;
+    }
 
     // Validate phone
     const phoneValidation = normalizeIraqiPhone(form.phone);
@@ -621,11 +626,14 @@ export default function App() {
                     }));
                   }}
                 >
-                  {product.models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name}
-                    </option>
-                  ))}
+                  {product.models.map((model) => {
+                    const modelInStock = getAvailableStock(model.stock) > 0;
+                    return (
+                      <option key={model.id} value={model.id} disabled={!modelInStock}>
+                        {model.name}{modelInStock ? "" : " — نفدت الكمية"}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -678,17 +686,17 @@ export default function App() {
                     type="button"
                     className="stepper-btn minus"
                     onClick={() => update("quantity", Math.max(1, form.quantity - 1))}
-                    disabled={form.quantity <= 1}
+                    disabled={maxStock <= 0 || form.quantity <= 1}
                     aria-label="تقليل الكمية"
                   >
                     <Minus size={16} />
                   </button>
-                  <span className="stepper-value">{form.quantity}</span>
+                  <span className="stepper-value">{maxStock > 0 ? form.quantity : 0}</span>
                   <button
                     type="button"
                     className="stepper-btn plus"
                     onClick={() => update("quantity", Math.min(maxStock, form.quantity + 1))}
-                    disabled={form.quantity >= maxStock}
+                    disabled={maxStock <= 0 || form.quantity >= maxStock}
                     aria-label="زيادة الكمية"
                   >
                     <Plus size={16} />
@@ -727,6 +735,12 @@ export default function App() {
               بالضغط على زر الإرسال، ترسل بيانات طلبك للتاجر لتأكيده وتوصيله لباب بيتك مجاناً، والدفع عند الاستلام بعد المعاينة.
             </p>
 
+            {maxStock <= 0 && (
+              <div className="form-result error" role="status">
+                <span>نفدت الكمية لهذا الموديل، اختار موديل ثاني إذا كان متوفراً.</span>
+              </div>
+            )}
+
             {/* Cloudflare Turnstile */}
             {turnstileSiteKey && (
               <div
@@ -735,11 +749,13 @@ export default function App() {
               />
             )}
 
-            <button className="submit-button" type="submit" disabled={sending}>
+            <button className="submit-button" type="submit" disabled={sending || maxStock <= 0}>
               {sending ? (
                 <>
                   <LoaderCircle size={18} className="spin" /> جارٍ إرسال الطلب…
                 </>
+              ) : maxStock <= 0 ? (
+                <>نفدت الكمية</>
               ) : (
                 <>
                   اطلب الآن والدفع عند الاستلام <ArrowLeft size={18} />

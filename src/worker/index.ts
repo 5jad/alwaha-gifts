@@ -9,7 +9,7 @@ import { sendTelegramOrder } from './services/telegram';
 import { sendSheetsOrder } from './services/sheets';
 import { sendMetaCapiOrder, sendMetaCapiGenericEvent, extractMetaCookies, computeMetaValueAndCurrency } from './services/meta-capi';
 import { signAdminToken, verifyAdminToken } from './services/admin-auth';
-import { StorefrontProduct, STORE_CONFIG } from '../config/products';
+import { getAvailableStock, StorefrontProduct, STORE_CONFIG } from '../config/products';
 import { OrderResponse, OrderSuccessResponse } from '../shared/types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -251,7 +251,13 @@ app.post('/api/order', async (c) => {
   }
 
   const basePrice = matchedProduct.priceIQD;
-  const availableStock = matchedModel.stock && matchedModel.stock > 0 ? matchedModel.stock : 20;
+  const availableStock = getAvailableStock(matchedModel.stock);
+  if (availableStock <= 0) {
+    return c.json({
+      success: false,
+      error: 'نفدت الكمية لهذا الموديل، لا يمكن إتمام الطلب حالياً.'
+    }, 409);
+  }
   if (data.quantity > availableStock) {
     return c.json({
       success: false,

@@ -72,6 +72,15 @@ export const STORE_CONFIG = {
 /** No built-in catalog: products are managed in the database/admin panel. */
 export const PRODUCTS: StorefrontProduct[] = [];
 
+/** Treat missing, invalid, fractional-below-one, or negative stock as unavailable. */
+export function getAvailableStock(stock: unknown): number {
+  if (typeof stock !== "number" && typeof stock !== "string") return 0;
+  if (typeof stock === "string" && stock.trim() === "") return 0;
+  const parsed = Number(stock);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, Math.floor(parsed));
+}
+
 export function formatIQD(value: number | null): string {
   if (value === null || value === undefined) return "يُضاف السعر من لوحة الإدارة";
   return `${new Intl.NumberFormat("ar-IQ", { maximumFractionDigits: 0 }).format(value)} د.ع`;

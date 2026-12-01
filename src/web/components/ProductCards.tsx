@@ -1,5 +1,5 @@
 import { Check, Clock3 } from "lucide-react";
-import { formatIQD, StorefrontProduct } from "../../config/products";
+import { formatIQD, getAvailableStock, StorefrontProduct } from "../../config/products";
 
 type ProductCardsProps = {
   id?: string;
@@ -30,6 +30,7 @@ export default function ProductCards({
         {products.map((product) => {
           const selected = product.id === selectedProductId;
           const image = product.images[0];
+          const isInStock = product.models.some((model) => getAvailableStock(model.stock) > 0);
           return (
             <button
               className={`product-card ${selected ? "is-selected" : ""}`}
@@ -66,7 +67,9 @@ export default function ProductCards({
               <span className="product-card-copy">
                 <strong>{product.productName || "ساعة بدون اسم"}</strong>
                 <span>{formatIQD(product.priceIQD)}</span>
-                <small className="is-available">متوفر للطلب — توصيل مجاني</small>
+                <small className={isInStock ? "is-available" : "is-unavailable"}>
+                  {isInStock ? "متوفر للطلب — توصيل مجاني" : "نفدت الكمية"}
+                </small>
               </span>
             </button>
           );
